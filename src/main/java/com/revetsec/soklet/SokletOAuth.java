@@ -17,7 +17,10 @@
 package com.revetsec.soklet;
 
 import com.revetsec.oauth.AuthorizationResponse;
+import com.revetsec.oidc.OidcBackChannelLogoutResult;
+import com.revetsec.oidc.OidcClient;
 import com.soklet.HttpMethod;
+import com.soklet.MarshaledResponse;
 import com.soklet.Request;
 import com.soklet.Response;
 import com.soklet.ResponseCookie;
@@ -29,6 +32,7 @@ import java.util.AbstractList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import static java.util.Objects.requireNonNull;
 
@@ -73,6 +77,42 @@ public final class SokletOAuth {
 			return SokletOAuthCallbackResult.fromParseResult(AuthorizationResponse.fromQueryStringResult(request.getRawQuery().orElse("")));
 		return SokletOAuthCallbackResult.fromParseResult(AuthorizationResponse.fromFormBodyResult(bodyBytesFor(request),
 				collectHeaderValues(request, "Content-Type"), request.getRawQuery().orElse(null)));
+	}
+
+	/**
+	 * Handles a POST to the configured relying party's back-channel logout endpoint. Only a
+	 * verified token is offered to the application's synchronous session termination callback.
+	 * Return true after all matching sessions have been ended, including when none match.
+	 * False or a runtime exception from that callback produces HTTP 400. Every response is
+	 * bodyless and carries Cache-Control: no-store. Enforce framing and time limits at ingress.
+	 * @param client the relying party client for this configured endpoint
+	 * @param request the routed request
+	 * @param endSessions application session termination for this client
+	 * @return the final HTTP response
+	 * @since 1.1.0
+	 */
+	public static @NonNull MarshaledResponse backChannelLogoutResponseFor(@NonNull OidcClient client,
+			@NonNull Request request, @NonNull Predicate<OidcBackChannelLogoutResult.@NonNull Verified> endSessions) {
+		requireNonNull(client);
+		requireNonNull(request);
+		requireNonNull(endSessions);
+		if (request.getHttpMethod() != HttpMethod.POST)
+			return MarshaledResponse.withStatusCode(405)
+					.headers(Map.of("Allow", List.of("POST"), "Cache-Control", List.of("no-store"))).build();
+		boolean completed = false;
+		if (!Boolean.TRUE.equals(request.isContentTooLarge())) {
+			var result = client.verifyBackChannelLogoutResult(collectHeaderValues(request, "Content-Type"), bodyBytesFor(request));
+			if (result instanceof OidcBackChannelLogoutResult.Verified verified) {
+				try {
+					completed = endSessions.test(verified);
+				} catch (RuntimeException unavailable) {
+					// Acknowledgement requires confirmed application completion.
+					completed = false;
+				}
+			}
+		}
+		return MarshaledResponse.withStatusCode(completed ? 200 : 400)
+				.headers(Map.of("Cache-Control", List.of("no-store"))).build();
 	}
 
 	/**

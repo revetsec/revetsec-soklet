@@ -16,6 +16,16 @@
 
 package com.revetsec.soklet;
 
+import com.revetsec.jose.Jwks;
+import com.revetsec.jose.JwksParseResult;
+import com.revetsec.jose.JwksPublisher;
+import com.revetsec.jose.JwsAlgorithm;
+import com.revetsec.jose.JwsSigner;
+import com.revetsec.jose.PublishedJwk;
+import com.revetsec.jose.StaticJwksSource;
+import com.revetsec.json.JsonObject;
+import com.revetsec.oidc.OidcClient;
+import com.revetsec.oidc.OidcProviderMetadata;
 import com.revetsec.oauth.AuthorizationRequestOptions;
 import com.revetsec.oauth.OAuthException;
 import com.soklet.HttpMethod;
@@ -31,7 +41,14 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +59,56 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Unsupported transport methods must never produce a callback for transaction completion. */
 final class SokletOAuthCallbackMethodTests {
+    @Test void backChannelLogoutAcknowledgesOnlyConfirmedSessionTermination() throws Exception {
+        var fixture = new LogoutFixture();
+        Request post = Request.withRawUrl(HttpMethod.POST, "/backchannel")
+                .headers(Map.of("Content-Type", List.of("application/x-www-form-urlencoded"))).body(fixture.body).build();
+        var response = SokletOAuth.backChannelLogoutResponseFor(fixture.client, post, proof ->
+                "subject".equals(proof.getSubject().orElseThrow()));
+        assertEquals(200, response.getStatusCode());
+        assertEquals(List.of("no-store"), response.getHeaders().get("Cache-Control"));
+        assertTrue(response.getBody().isEmpty());
+        assertEquals(400, SokletOAuth.backChannelLogoutResponseFor(fixture.client, post, proof -> false).getStatusCode());
+        assertEquals(400, SokletOAuth.backChannelLogoutResponseFor(fixture.client, post, proof -> {
+            throw new IllegalStateException("storage unavailable");
+        }).getStatusCode());
+        var partial = Request.withRawUrl(HttpMethod.POST, "/backchannel").contentTooLarge(true).build();
+        assertEquals(400, SokletOAuth.backChannelLogoutResponseFor(fixture.client, partial, proof -> fail()).getStatusCode());
+        assertEquals(405, SokletOAuth.backChannelLogoutResponseFor(fixture.client,
+                Request.fromRawUrl(HttpMethod.GET, "/backchannel"), proof -> fail()).getStatusCode());
+    }
+
+    /** A short-lived signed logout request and an offline verifier for exactly one test RP. */
+    private static final class LogoutFixture {
+        final @NonNull OidcClient client;
+        final byte @NonNull [] body;
+        LogoutFixture() throws GeneralSecurityException {
+            String issuer = "https://issuer.example";
+            var generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var pair = generator.generateKeyPair();
+            var key = PublishedJwk.withPublicKey(pair.getPublic()).keyId("test").build();
+            var jwks = assertInstanceOf(JwksParseResult.Succeeded.class,
+                    Jwks.fromJsonResult(JwksPublisher.fromKeys(List.of(key)).toJson())).getJwks();
+            var provider = OidcProviderMetadata.withIssuer(issuer)
+                    .authorizationEndpoint(URI.create(issuer + "/authorize")).tokenEndpoint(URI.create(issuer + "/token"))
+                    .jwksUri(URI.create(issuer + "/keys")).build();
+            var now = Instant.parse("2026-01-02T03:04:05Z");
+            client = OidcClient.withProviderMetadata(provider).clientId("rp")
+                    .jwksSource(StaticJwksSource.fromJwks(jwks)).redirectUri(URI.create("https://rp.example/callback"))
+                    .clock(Clock.fixed(now, ZoneOffset.UTC)).build();
+            var claims = JsonObject.builder().put("iss", issuer).put("sub", "subject")
+                    .put("aud", "rp").put("iat", now.getEpochSecond()).put("exp", now.plusSeconds(90).getEpochSecond())
+                    .put("jti", "fixture-event").put("events", JsonObject.builder()
+                            .put("http://schemas.openid.net/event/backchannel-logout", JsonObject.builder().build())
+                            .build()).build();
+            var signer = JwsSigner.fromRsaKeyPair(pair.getPrivate(), pair.getPublic(), JwsAlgorithm.RS256);
+            String token = signer.toCompactSerialization("JWT", "test", null, claims.toJson().getBytes(StandardCharsets.UTF_8),
+                    Duration.ofSeconds(2));
+            body = ("logout_token=" + token).getBytes(StandardCharsets.US_ASCII);
+        }
+    }
+
     @TestFactory
     @NonNull Stream<@NonNull DynamicTest> unsupportedMethodsRejectRegardlessOfDiscardedBody() {
         return Arrays.stream(HttpMethod.values()).filter(method -> method != HttpMethod.GET && method != HttpMethod.POST)

@@ -1,6 +1,6 @@
 name: CI
 
-# revetsec-soklet CI (plan §10.1, §10.3). Revetsec core is not on Maven Central yet, so every job that
+# revetsec-soklet CI (plan §10.1, §10.3). The development core is pinned. Every job that
 # needs it checks out revetsec/revetsec at the pinned commit in REVETSEC_CORE_SHA, installs it into the
 # runner's local Maven repository with -DskipTests -Dmaven.javadoc.skip=true. The released Soklet 4.0.0
 # dependency resolves from Maven Central through the adapter POM. The remaining source pin is Revetsec core.
@@ -10,7 +10,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, 'feature/**']
+    branches: [main, develop, 'feature/**', 'release/**']
   pull_request:
   workflow_dispatch:
 
@@ -163,8 +163,8 @@ jobs:
           java-version: ${{ matrix.jdk }}
           cache: maven
 
-      - name: Verify
-        run: mvn -B -ntp -f adapter/pom.xml -Dmaven.javadoc.skip=true verify
+      - name: Verify tests and compatibility with the published API
+        run: mvn -B -ntp -f adapter/pom.xml -Dmaven.javadoc.skip=true -Papi-diff verify
 
       - name: Upload test reports
         if: failure()

@@ -37,6 +37,17 @@ Response redirect = SokletOAuth.redirect(authorizationUri, responseCookies);
 
 The callback helper accepts GET or form POST and preserves a POST query alongside its raw body. Other methods, including HEAD, return `Rejected` before callback input is inspected, even when a body was discarded. Soklet may dispatch HEAD to a GET route. Return 405 with `Allow: GET, POST` from an explicit route guard when that is the application's method policy; the parser result itself is not an HTTP response. Do not load, consume or clear pending login state for unsupported methods. Configure trusted callback/provider URLs in the application. Handle a rejected parse as malformed input and an oversized outcome as a discarded request body. Pass the callback from a successful parse and the bound pending reference to the configured OAuth/OIDC client. The bearer parser exposes absent, malformed and present outcomes directly. A parsed bearer still requires access-token validation and an application permission check.
 
+### Provider-initiated OIDC logout (1.1.0)
+
+On the configured server-to-server logout route, use `SokletOAuth.backChannelLogoutResponseFor(client, request, sessions::endMatching)`.
+Supply the OIDC client associated with this endpoint. At sign-in, record the verified issuer,
+subject and optional provider session ID alongside the local session and client registration.
+The callback receives verified selectors. Match the issuer and every supplied selector in this
+client's session index. End all matching sessions and arrange revocation of their stored refresh
+tokens without `offline_access`. Return true after this work succeeds, including when no sessions
+match. A failed callback returns HTTP 400. The [session matching example](https://github.com/revetsec/revetsec/blob/main/docs/oidc-logout.md#receive-a-provider-initiated-logout)
+shows the transaction and the scope of each selector.
+
 ### SAML HTTP-POST logout
 
 Use `SokletSaml.postLogoutBindingResultFor(request)` on logout POST routes. It preserves the original form body, every Content-Type value and the raw query and delegates binding checks to core. The existing `postBindingResultFor` ACS helper remains response-only. A parsed logout message's kind selects core's `acceptLogoutRequestResult` or `completeLogoutResult`; parsing never authenticates a message.
@@ -55,13 +66,13 @@ edge.
 
 ### Installation
 
-Adapter 1.x requires Revetsec core 1.0.0 or later and Java 21 or newer. Revetsec core itself retains its Java 17 baseline.
+The 1.1.0 adapter requires Revetsec core 1.1.0 or later and Java 21 or newer. Revetsec core retains its Java 17 baseline.
 
 Revetsec core and Soklet are `provided` dependencies of this adapter, so your
 application declares all three coordinates below. This adapter targets the
 published Soklet 4.0.0 release.
 
-Revetsec core, this adapter and Soklet 4.0.0 are distributed through Maven Central.
+See [available adapter versions on Maven Central](https://central.sonatype.com/artifact/com.revetsec/revetsec-soklet/versions).
 
 #### Maven
 
@@ -69,12 +80,12 @@ Revetsec core, this adapter and Soklet 4.0.0 are distributed through Maven Centr
 <dependency>
   <groupId>com.revetsec</groupId>
   <artifactId>revetsec-soklet</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 <dependency>
   <groupId>com.revetsec</groupId>
   <artifactId>revetsec</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 <dependency>
   <groupId>com.soklet</groupId>
@@ -91,8 +102,8 @@ repositories {
 }
 
 dependencies {
-  implementation 'com.revetsec:revetsec-soklet:1.0.0'
-  implementation 'com.revetsec:revetsec:1.0.0'
+  implementation 'com.revetsec:revetsec-soklet:1.1.0'
+  implementation 'com.revetsec:revetsec:1.1.0'
   implementation 'com.soklet:soklet:4.0.0'
 }
 ```
@@ -144,12 +155,31 @@ $ python3 scripts/verify-core-drift.py --core-directory ../revetsec
 
 `SokletOAuthAuthorizationServer` is stateless transport glue for an application-routed core `OAuthAuthorizationServer`. The application owns route/issuer association, TLS, physical duplicate rejection/framing limits, browser sessions, authentication, CSRF, consent and persistence. Core retains protocol/state rules. Helpers preserve raw query/body bytes and every distinct materialized header occurrence.
 
+Each route receives a transport result. For example, a token endpoint can return the server's prepared response after reading the complete request:
+
+<!-- compile-example: token -->
 ```java
-OAuthAuthorizationResult result = SokletOAuthAuthorizationServer.beginAuthorizationResultFor(server, request, browserBinding);
-OAuthTokenResult token = SokletOAuthAuthorizationServer.tokenResultFor(server, request);
-OAuthRevocationResult revoked = SokletOAuthAuthorizationServer.revocationResultFor(server, request);
-OAuthIntrospectionResult checked = SokletOAuthAuthorizationServer.introspectionResultFor(server, request);
-MarshaledResponse response = SokletOAuthAuthorizationServer.responseFor(preparedCoreResponse);
+var read = SokletOAuthAuthorizationServer.tokenResultFor(server, request);
+if (!(read instanceof SokletRequestResult.Completed<OAuthTokenResult> completed)) {
+    return MarshaledResponse.withStatusCode(413).headers(Map.of("Cache-Control", List.of("no-store"))).build();
+}
+return switch (completed.getResult()) {
+    case OAuthTokenResult.Succeeded success -> SokletOAuthAuthorizationServer.responseFor(success.getResponse());
+    case OAuthTokenResult.Rejected rejection -> SokletOAuthAuthorizationServer.responseFor(rejection.getResponse());
+    default -> MarshaledResponse.withStatusCode(500).headers(Map.of("Cache-Control", List.of("no-store"))).build();
+};
+```
+
+The authorization, revocation and introspection routes use the same wrapper. Each line below belongs to its own route.
+
+<!-- compile-example: routes -->
+```java
+SokletRequestResult<OAuthAuthorizationResult> authorization =
+    SokletOAuthAuthorizationServer.beginAuthorizationResultFor(server, request, browserBinding);
+SokletRequestResult<OAuthRevocationResult> revocation =
+    SokletOAuthAuthorizationServer.revocationResultFor(server, request);
+SokletRequestResult<OAuthIntrospectionResult> introspection =
+    SokletOAuthAuthorizationServer.introspectionResultFor(server, request);
 ```
 
 Use each helper on its configured route. Render interactions in the app and call core directly to resume/complete consent. Metadata/JWKS use `responseFor(server.metadataResponse(method))` and `responseFor(server.jwksResponse(method))`. Expected failures remain core results; typed infrastructure failures propagate for mapping with `server.responseForFailure(failure)`.
@@ -158,13 +188,15 @@ Use each helper on its configured route. Render interactions in the app and call
 
 SCIM schema/resource/query/response transport helpers are available through `SokletScim`. They preserve raw query/body data, physical header occurrences and prepared response bytes. The PATCH helper binds ordered operations through the core parser. See the core [SCIM server guide](https://github.com/revetsec/revetsec/blob/main/docs/scim-server-primitives.md).
 
-Reject `request.isContentTooLarge()` before invoking a SCIM body helper so the application can emit a SCIM 413 response. The body helpers also reject a discarded body if this check is missed. Configure upstream body, complete-request and header limits before materialization. For example, after authenticating and resolving the tenant:
+On the create route, map a discarded body to a SCIM 413 response. Configure body, request and header limits at the edge. After authenticating the caller and resolving the tenant, pass the completed parse result to the application handler:
 
+<!-- compile-example: scim -->
 ```java
-if (request.isContentTooLarge()) {
+var read = SokletScim.resourceResultFor(provider, users, request);
+if (!(read instanceof SokletRequestResult.Completed<ScimResourceParseResult> completed)) {
     return SokletScim.responseFor(provider.errorResponse(ScimError.requestTooLargeInstance()));
 }
-ScimResourceParseResult parsed = SokletScim.resourceResultFor(provider, users, request);
+return handleParsedResource(completed.getResult());
 ```
 
 The application composes its authentication challenge and target-specific allowed methods with the prepared transport response. Keep the existing prepared headers and body when adding a bounded host header:
