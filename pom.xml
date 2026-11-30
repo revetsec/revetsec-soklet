@@ -4,7 +4,7 @@
 	<modelVersion>4.0.0</modelVersion>
 	<groupId>com.revetsec</groupId>
 	<artifactId>revetsec-soklet</artifactId>
-	<version>1.1.0-SNAPSHOT</version>
+	<version>1.1.0</version>
 	<packaging>jar</packaging>
 	<name>Revetsec Soklet Adapter</name>
 	<description>Revetsec helpers for Soklet applications: they pass Soklet requests to Revetsec core as raw input and turn Revetsec results into Soklet responses.</description>
@@ -30,7 +30,7 @@
 		<connection>scm:git:git@github.com:revetsec/revetsec-soklet.git</connection>
 		<developerConnection>scm:git:git@github.com:revetsec/revetsec-soklet.git</developerConnection>
 		<url>https://github.com/revetsec/revetsec-soklet</url>
-		<tag>HEAD</tag>
+		<tag>v1.1.0</tag>
 	</scm>
 
 	<!-- Sibling precedent. SNAPSHOTs are not published unless the owner authorizes it (D48). -->
@@ -55,7 +55,7 @@
 		<project.build.outputTimestamp>2026-09-01T00:00:00Z</project.build.outputTimestamp>
 
 		<!-- Compile transport adapters against the matching core API. -->
-		<revetsec.version>1.1.0-SNAPSHOT</revetsec.version>
+		<revetsec.version>1.1.0</revetsec.version>
 		<!-- Soklet 4.0.0 requires Java 21 and is resolved from Maven Central. -->
 		<soklet.version>4.0.0</soklet.version>
 
@@ -69,8 +69,7 @@
 		<maven.gpg.plugin.version>3.2.8</maven.gpg.plugin.version>
 		<cyclonedx.maven.plugin.version>2.9.3</cyclonedx.maven.plugin.version>
 		<central.publishing.plugin.version>0.12.0</central.publishing.plugin.version>
-		<!-- A release build creates a complete local Central bundle. Upload requires an explicit owner override. -->
-		<central.skipUpload>true</central.skipUpload>
+		<central.skipUpload>false</central.skipUpload>
 
 		<!-- Analysis profiles -->
 		<error.prone.version>2.50.0</error.prone.version>
@@ -313,11 +312,7 @@
 	</dependencies>
 
 	<profiles>
-		<!--
-			Publishing (plan 10.5). Nothing is published without the owner's explicit authorization, `mvn deploy` is
-			never run from a developer machine, and this adapter is published only together with or after Revetsec
-			core. The Central Portal deployment is left for a manual publish in the Portal UI.
-		-->
+		<!-- The owner runs the release profile to upload signed artifacts for manual publication. -->
 		<profile>
 			<id>release</id>
 			<build>

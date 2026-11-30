@@ -21,7 +21,7 @@ env:
   # This pushed commit contains the resource-validator, authorization-server, password, TOTP,
   # recovery-code, and WebAuthn APIs used by the adapter and its examples.
   # ==================================================================================================
-  REVETSEC_CORE_SHA: '66532561d27fcb95dfab22f3dadda1fc25f785ac'
+  REVETSEC_CORE_SHA: 'f280fd1dc5c722342a4595f771b24165cb308a5a'
 
 permissions:
   contents: read
