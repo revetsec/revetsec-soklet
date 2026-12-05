@@ -14,7 +14,7 @@ No contributor license agreement is required at this time.
 
 You need JDK 21 or newer, Maven 3.9 or newer, Git and Python 3. The adapter targets Java 21, matching Soklet 4; Revetsec core retains its Java 17 baseline. Soklet 4.0.0 resolves from Maven Central.
 
-The build resolves Revetsec core 1.0.0 and Soklet 4.0.0 from Maven Central. To test a coordinated core change, install the matching core source first; otherwise run the adapter build directly:
+The build resolves Revetsec core 1.1.0 and Soklet 4.0.0 from Maven Central. To test a coordinated core change, install the matching core source first; otherwise run the adapter build directly:
 
 ```shell
 $ export JAVA_HOME=/absolute/path/to/jdk-21-or-newer
@@ -22,7 +22,7 @@ $ export PATH="$JAVA_HOME/bin:$PATH"
 $ mvn -B -ntp -Dmaven.javadoc.skip=true verify
 ```
 
-The final command compiles, runs every adapter test (including the contract tests) and packages the JAR. Use `install` instead of `verify` to put `1.0.0` into your local Maven repository.
+The final command compiles, runs every adapter test (including the contract tests) and packages the JAR. Use `install` instead of `verify` to put `1.1.0` into your local Maven repository.
 
 Ordinary test builds may skip Javadoc. Its dedicated gate runs Maven on Java 21 and Javadoc on checksum-pinned Corretto 26. First generate the pinned core documentation, then pass its local index to the adapter:
 

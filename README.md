@@ -66,7 +66,7 @@ edge.
 
 ### Installation
 
-The 1.1.0 adapter requires Revetsec core 1.1.0 or later and Java 21 or newer. Revetsec core retains its Java 17 baseline.
+The 1.1.0 adapter requires Revetsec core 1.1.0 or later and Java 21 or newer. Revetsec core retains its Java 17 baseline. ML-DSA signing and verification need a Java runtime that provides ML-DSA; see the core [post-quantum guide](https://github.com/revetsec/revetsec/blob/main/docs/post-quantum.md).
 
 Revetsec core and Soklet are `provided` dependencies of this adapter, so your
 application declares all three coordinates below. This adapter targets the
