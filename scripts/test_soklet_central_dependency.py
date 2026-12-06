@@ -57,7 +57,18 @@ class SokletCentralDependencyTests(unittest.TestCase):
             with self.subTest(job=name):
                 job = workflow_job(self.workflow, name)
                 self.assertIn("-f adapter/pom.xml", job)
-                self.assertIn("cache: maven", job)
+                if name == "static-analysis":
+                    cache_prefix = "maven-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ github.job }}-"
+                    self.assertIn("cache-jdk: true", job)
+                    self.assertNotIn("cache: maven", job)
+                    self.assertRegex(job, r"(?m)^        uses: actions/cache@[0-9a-f]{40} #")
+                    self.assertIn("path: ~/.m2/repository", job)
+                    self.assertIn("key: " + cache_prefix
+                                  + "${{ hashFiles('adapter/pom.xml', 'core/pom.xml', 'adapter/.mvn/**', 'core/.mvn/**') }}",
+                                  job)
+                    self.assertIn("restore-keys: |\n            " + cache_prefix + "\n", job)
+                else:
+                    self.assertIn("cache: maven", job)
 
     def test_javadoc_index_is_bound_to_published_central_archive(self):
         manifest = json.loads((ROOT / "src/main/javadoc/links/manifest.json").read_text())

@@ -290,8 +290,9 @@ class WorkflowTests(unittest.TestCase):
                 self.assertLess(job.index("name: Validate the core pin"), job.index("repository: revetsec/revetsec"))
                 if "-f core/pom.xml" in job:
                     clear_core = "run: python3 adapter/scripts/ci-clear-pinned-core.py"
+                    cache_restore = "uses: actions/cache@" if name == "static-analysis" else "cache: maven"
                     self.assertEqual(2, job.count(clear_core))
-                    self.assertLess(job.index("cache: maven"), job.index(clear_core))
+                    self.assertLess(job.index(cache_restore), job.index(clear_core))
                     self.assertLess(job.index(clear_core), job.index("-f core/pom.xml"))
                     self.assertLess(job.index("-f core/pom.xml"), job.index("-f adapter/pom.xml"))
                     self.assertLess(job.rindex("-f adapter/pom.xml"),
