@@ -21,7 +21,7 @@ env:
   # This pushed commit contains the resource-validator, authorization-server, password, TOTP,
   # recovery-code, and WebAuthn APIs used by the adapter and its examples.
   # ==================================================================================================
-  REVETSEC_CORE_SHA: '51ec6de3030edfec404c887bd887688684337073'
+  REVETSEC_CORE_SHA: '21035fe286acd7a3392853724325a41141530f32'
 
 permissions:
   contents: read
@@ -149,19 +149,23 @@ jobs:
           path: core
           persist-credentials: false
 
-      # The Maven cache may hold an earlier core; build only against the pinned one.
-      - name: Remove cached Revetsec artifacts
-        run: rm -rf ~/.m2/repository/com/revetsec
-
-      - name: Install Revetsec core at the pin
-        run: mvn -B -ntp -f core/pom.xml -DskipTests -Dmaven.javadoc.skip=true install
-
       - name: Set up Corretto ${{ matrix.jdk }} for adapter tests
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: corretto
           java-version: ${{ matrix.jdk }}
           cache: maven
+          # Every job with this key resolves the published adapter baseline for API comparison.
+          cache-dependency-path: |
+            adapter/pom.xml
+            core/pom.xml
+
+      # The restored Maven cache may hold core from a different commit with the same version.
+      - name: Clear pinned core from the restored Maven repository
+        run: python3 adapter/scripts/ci-clear-pinned-core.py
+
+      - name: Install Revetsec core at the pin
+        run: mvn -B -ntp -f core/pom.xml -DskipTests -Dmaven.javadoc.skip=true install
 
       - name: Verify tests and compatibility with the published API
         run: mvn -B -ntp -f adapter/pom.xml -Dmaven.javadoc.skip=true -Papi-diff verify
@@ -174,6 +178,9 @@ jobs:
           path: adapter/target/surefire-reports
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Clear locally installed core before saving the Maven cache
+        run: python3 adapter/scripts/ci-clear-pinned-core.py
 
   # Gating. Error Prone + NullAway and SpotBugs + FindSecBugs use JDK 21, matching the release target.
   static-analysis:
@@ -213,14 +220,17 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Remove cached Revetsec artifacts
-        run: rm -rf ~/.m2/repository/com/revetsec
+      - name: Clear pinned core from the restored Maven repository
+        run: python3 adapter/scripts/ci-clear-pinned-core.py
 
       - name: Install Revetsec core at the pin
         run: mvn -B -ntp -f core/pom.xml -DskipTests -Dmaven.javadoc.skip=true install
 
       - name: Error Prone, NullAway, SpotBugs and FindSecBugs
         run: mvn -B -ntp -f adapter/pom.xml -Dmaven.javadoc.skip=true -Pstatic-analysis,spotbugs verify
+
+      - name: Clear locally installed core before saving the Maven cache
+        run: python3 adapter/scripts/ci-clear-pinned-core.py
 
   javadoc:
     name: Javadoc (Corretto 26)
@@ -265,8 +275,8 @@ jobs:
           javadocJava "$RUNNER_TEMP" "$GITHUB_ENV"
           "$RUNNER_TEMP/adapter-javadoc-java-distribution.txt"
 
-      - name: Remove cached Revetsec artifacts
-        run: rm -rf ~/.m2/repository/com/revetsec
+      - name: Clear pinned core from the restored Maven repository
+        run: python3 adapter/scripts/ci-clear-pinned-core.py
 
       - name: Build and install pinned core with its documentation index
         run: >-
@@ -279,3 +289,6 @@ jobs:
           -Dmaven.javadoc.failOnWarnings=true
           -Drevetsec.core.javadoc.location="$GITHUB_WORKSPACE/core/target/reports/apidocs"
           clean verify
+
+      - name: Clear locally installed core before saving the Maven cache
+        run: python3 adapter/scripts/ci-clear-pinned-core.py

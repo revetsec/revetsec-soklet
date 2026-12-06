@@ -289,8 +289,15 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn(r'"$REVETSEC_CORE_SHA" =~ ^0{40}$', job)
                 self.assertLess(job.index("name: Validate the core pin"), job.index("repository: revetsec/revetsec"))
                 if "-f core/pom.xml" in job:
-                    self.assertLess(job.index("rm -rf ~/.m2/repository/com/revetsec"), job.index("-f core/pom.xml"))
+                    clear_core = "run: python3 adapter/scripts/ci-clear-pinned-core.py"
+                    self.assertEqual(2, job.count(clear_core))
+                    self.assertLess(job.index("cache: maven"), job.index(clear_core))
+                    self.assertLess(job.index(clear_core), job.index("-f core/pom.xml"))
                     self.assertLess(job.index("-f core/pom.xml"), job.index("-f adapter/pom.xml"))
+                    self.assertLess(job.rindex("-f adapter/pom.xml"),
+                                    job.index("name: Clear locally installed core before saving the Maven cache"))
+                    self.assertLess(job.index("name: Clear locally installed core before saving the Maven cache"),
+                                    job.rindex(clear_core))
         self.assertEqual(4, core_jobs)
 
     def test_core_is_installed_without_tests_or_javadoc(self):
@@ -323,6 +330,12 @@ class WorkflowTests(unittest.TestCase):
 
     def test_builds_on_every_supported_jdk(self):
         self.assertIn("jdk: ['21', '25', '27']", self.jobs()["test"])
+
+    def test_api_diff_jobs_have_their_own_maven_cache_key(self):
+        job = self.jobs()["test"]
+        self.assertIn("cache-dependency-path: |\n            adapter/pom.xml\n            core/pom.xml",
+                      job)
+        self.assertIn("-Papi-diff verify", job)
 
     def test_every_action_is_pinned_to_a_commit(self):
         uses = re.findall(r"uses: ([^\s]+)", self.workflow)
