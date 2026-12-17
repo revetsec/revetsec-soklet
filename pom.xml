@@ -57,7 +57,7 @@
 		<!-- Compile transport adapters against the matching core API. -->
 		<revetsec.version>1.1.0</revetsec.version>
 		<!-- Soklet 4.0.0 requires Java 21 and is resolved from Maven Central. -->
-		<soklet.version>4.0.0</soklet.version>
+		<soklet.version>4.1.0</soklet.version>
 
 		<!-- Build plugins (the same versions as Revetsec core) -->
 		<maven.enforcer.plugin.version>3.6.3</maven.enforcer.plugin.version>
