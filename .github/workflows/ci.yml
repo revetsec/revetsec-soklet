@@ -2,7 +2,7 @@ name: CI
 
 # revetsec-soklet CI (plan §10.1, §10.3). The development core is pinned. Every job that
 # needs it checks out revetsec/revetsec at the pinned commit in REVETSEC_CORE_SHA, installs it into the
-# runner's local Maven repository with -DskipTests -Dmaven.javadoc.skip=true. The released Soklet 4.0.0
+# runner's local Maven repository with -DskipTests -Dmaven.javadoc.skip=true. The released Soklet 4.2.0
 # dependency resolves from Maven Central through the adapter POM. The remaining source pin is Revetsec core.
 #
 # Every action is pinned to a full commit SHA; the trailing comment is the tag it was resolved from with
@@ -21,7 +21,7 @@ env:
   # This pushed commit contains the resource-validator, authorization-server, password, TOTP,
   # recovery-code, and WebAuthn APIs used by the adapter and its examples.
   # ==================================================================================================
-  REVETSEC_CORE_SHA: 'bfb5f378c6bcdf14b935a957ad57bd03bc8b6c4e'
+  REVETSEC_CORE_SHA: '15a4e7c15841cf4964616b7d1048fbd9a40c76a2'
 
 permissions:
   contents: read
@@ -150,15 +150,27 @@ jobs:
           persist-credentials: false
 
       - name: Set up Corretto ${{ matrix.jdk }} for adapter tests
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: corretto
           java-version: ${{ matrix.jdk }}
-          cache: maven
-          # Every job with this key resolves the published adapter baseline for API comparison.
-          cache-dependency-path: |
-            adapter/pom.xml
-            core/pom.xml
+          cache-jdk: true
+
+      # Test and Javadoc resolve different plugins. Both builds depend on the adapter and core POMs.
+      - &maven-path
+        name: Locate Maven repository
+        id: maven
+        run: printf 'repository=%s\n' "$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+
+      - &adapter-dependencies
+        name: Cache Maven dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.maven.outputs.repository }}
+          key: ci-maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('adapter/pom.xml', 'core/pom.xml', 'adapter/.mvn/**', 'core/.mvn/**') }}
+          restore-keys: |
+            ci-maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+            setup-java-${{ runner.os }}-x64-maven-
 
       # The restored Maven cache may hold core from a different commit with the same version.
       - name: Clear pinned core from the restored Maven repository
@@ -214,7 +226,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Corretto 21
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: corretto
           java-version: '21'
@@ -271,11 +283,14 @@ jobs:
           persist-credentials: false
 
       - name: Set up Corretto 21 for Maven
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: corretto
           java-version: '21'
-          cache: maven
+          cache-jdk: true
+
+      - *maven-path
+      - *adapter-dependencies
 
       - name: Install checksum-pinned Corretto 26 for Javadoc
         run: >-

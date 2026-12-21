@@ -29,18 +29,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Compile the README code itself against the same adapter and platform as the consumer. */
 final class SokletReadmeExamplesTests {
-    @Test void issuanceAndScimExamplesCompile(@TempDir @NonNull Path directory) throws Exception {
+    @Test void dpopIssuanceAndScimExamplesCompile(@TempDir @NonNull Path directory) throws Exception {
         String guide = Files.readString(Path.of("README.md"));
         Path examples = directory.resolve("ReadmeExamples.java");
         Files.writeString(examples, """
                 import com.revetsec.BrowserBinding;
+                import com.revetsec.oauth.DpopAccessTokenResult;
+                import com.revetsec.oauth.DpopAccessTokenValidator;
+                import com.revetsec.oauth.DpopChallenge;
+                import com.revetsec.oauth.DpopReplayCache;
+                import com.revetsec.oauth.JwtAccessTokenValidator;
+                import com.revetsec.oauth.VerifiedAccessToken;
                 import com.revetsec.oauth.server.*;
                 import com.revetsec.scim.*;
                 import com.revetsec.soklet.*;
                 import com.soklet.*;
+                import java.net.URI;
                 import java.util.*;
                 abstract class ReadmeExamples {
                     abstract MarshaledResponse handleParsedResource(ScimResourceParseResult parsed);
+                    abstract MarshaledResponse serveReport(VerifiedAccessToken token);
+                    DpopAccessTokenValidator dpopValidator(DpopReplayCache replayCache) {
+                        %s
+                        return dpop;
+                    }
+                    MarshaledResponse dpopRequest(DpopAccessTokenValidator dpop, Request request) {
+                        %s
+                    }
                     MarshaledResponse token(OAuthAuthorizationServer server, Request request) {
                         %s
                     }
@@ -51,7 +66,7 @@ final class SokletReadmeExamplesTests {
                         %s
                     }
                 }
-                """.formatted(snippet(guide, "token"), snippet(guide, "routes"), snippet(guide, "scim")));
+                """.formatted(snippet(guide, "dpop-validator"), snippet(guide, "dpop-request"), snippet(guide, "token"), snippet(guide, "routes"), snippet(guide, "scim")));
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         assertEquals(0, java.util.Objects.requireNonNull(ToolProvider.getSystemJavaCompiler()).run(null, null, null,
                 "--release", "21", "-proc:none", "-classpath", classpath, "-d", directory.toString(), examples.toString()));

@@ -2,7 +2,7 @@
 
 Revetsec helpers for [Soklet](https://www.soklet.com) applications.
 
-Version 1.0.0 is this adapter's first compatibility release. OAuth callback/redirect, bearer parsing, issuer transport and SAML binding helpers are implemented; SCIM schema/resource/query/response and PATCH helpers are implemented.
+Version 1.2.0 requires Revetsec core 1.2.0 or later, Soklet 4.2.0 and Java 21 or newer. Before upgrading, review the [adapter changes](CHANGELOG.md#migration-notes) and [core migration notes](https://github.com/revetsec/revetsec/blob/main/CHANGELOG.md#migration-notes).
 
 See the [Javadoc](https://soklet.javadoc.revetsec.com) for the API reference.
 
@@ -16,6 +16,7 @@ Implemented static helpers:
 
 - `SokletOAuth`: the authorization response of an OAuth or OpenID Connect callback, from a GET query or a POST form, and redirect responses with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`
 - `SokletBearer`: a request's bearer parse result (absent, unverified present or malformed), for resource servers such as MCP endpoints
+- `SokletDpop`: a request's DPoP-bound access token and its proof, checked by core, for resource servers
 - `SokletOAuthAuthorizationServer`: raw authorization, token, revocation and introspection input and exact-byte core response mapping
 - `SokletBrowserRequestOrigins`: method plus materialized `Sec-Fetch-Site`/`Origin` extraction for core's browser request-origin policy
 
@@ -36,6 +37,44 @@ Response redirect = SokletOAuth.redirect(authorizationUri, responseCookies);
 ```
 
 The callback helper accepts GET or form POST and preserves a POST query alongside its raw body. Other methods, including HEAD, return `Rejected` before callback input is inspected, even when a body was discarded. Soklet may dispatch HEAD to a GET route. Return 405 with `Allow: GET, POST` from an explicit route guard when that is the application's method policy; the parser result itself is not an HTTP response. Do not load, consume or clear pending login state for unsupported methods. Configure trusted callback/provider URLs in the application. Handle a rejected parse as malformed input and an oversized outcome as a discarded request body. Pass the callback from a successful parse and the bound pending reference to the configured OAuth/OIDC client. The bearer parser exposes absent, malformed and present outcomes directly. A parsed bearer still requires access-token validation and an application permission check.
+
+### DPoP-bound access tokens (1.2.0)
+
+An API whose clients use DPoP checks the access token and its proof with `SokletDpop` instead of `SokletBearer`. This needs Revetsec core 1.2.0 or later. Build the validator once, at startup:
+
+<!-- compile-example: dpop-validator -->
+```java
+// Share these thread-safe validators across requests.
+var accessTokens = JwtAccessTokenValidator.withIssuer("https://login.example.com")
+    .expectedAudiences(Set.of("https://api.example.com")).build();
+var dpop = DpopAccessTokenValidator.withAccessTokenValidator(accessTokens)
+    .publicBaseUri(URI.create("https://api.example.com")) // what clients call, from your configuration
+    .replayCache(replayCache)                             // shared by every node that serves this API
+    .build();
+```
+
+Then check each request once. This API accepts DPoP only: it has no bearer validator, and answers any request without a DPoP credential with a 401 and a DPoP challenge.
+
+<!-- compile-example: dpop-request -->
+```java
+DpopAccessTokenResult result = SokletDpop.accessTokenResultFor(dpop, request);
+if (result instanceof DpopAccessTokenResult.Succeeded success) {
+    return serveReport(success.getAccessToken()); // checks the scopes, the tenant and the object first
+}
+if (result instanceof DpopAccessTokenResult.RejectedEndpoint) {
+    return MarshaledResponse.withStatusCode(503).build(); // the provider refused your introspection client
+}
+var challenge = DpopChallenge.withAlgorithms(dpop.getAllowedAlgorithms());
+int status = 401; // NotPresented: the request has no DPoP credential
+if (result instanceof DpopAccessTokenResult.Rejected rejected) {
+    challenge.error(rejected.getError());
+    status = rejected.getError().getStatusCode();
+}
+return MarshaledResponse.withStatusCode(status)
+    .headers(Map.of("WWW-Authenticate", List.of(challenge.build().getHeaderValue()))).build();
+```
+
+The helper passes the method, the undecoded path and both headers, duplicates included. It never uses the request's host or forwarding headers: the API's public address is `publicBaseUri`. Answer 503 when the check throws because signing keys, introspection or the replay cache are unavailable. The [guide](https://www.revetsec.com/docs/protect-an-api#accept-dpop-bound-tokens) covers replay storage for several nodes, proxies and browser clients.
 
 ### Provider-initiated OIDC logout (1.1.0)
 
@@ -66,11 +105,11 @@ edge.
 
 ### Installation
 
-The 1.1.0 adapter requires Revetsec core 1.1.0 or later and Java 21 or newer. Revetsec core retains its Java 17 baseline. ML-DSA signing and verification need a Java runtime that provides ML-DSA; see the core [post-quantum guide](https://github.com/revetsec/revetsec/blob/main/docs/post-quantum.md).
+The 1.2.0 adapter requires Revetsec core 1.2.0 or later and Java 21 or newer. Revetsec core retains its Java 17 baseline. ML-DSA signing and verification need a Java runtime that provides ML-DSA; see the core [post-quantum guide](https://github.com/revetsec/revetsec/blob/main/docs/post-quantum.md).
 
 Revetsec core and Soklet are `provided` dependencies of this adapter, so your
 application declares all three coordinates below. This adapter targets the
-published Soklet 4.0.0 release.
+published Soklet 4.2.0 release.
 
 See [available adapter versions on Maven Central](https://central.sonatype.com/artifact/com.revetsec/revetsec-soklet/versions).
 
@@ -80,17 +119,17 @@ See [available adapter versions on Maven Central](https://central.sonatype.com/a
 <dependency>
   <groupId>com.revetsec</groupId>
   <artifactId>revetsec-soklet</artifactId>
-  <version>1.1.0</version>
+  <version>1.2.0</version>
 </dependency>
 <dependency>
   <groupId>com.revetsec</groupId>
   <artifactId>revetsec</artifactId>
-  <version>1.1.0</version>
+  <version>1.2.0</version>
 </dependency>
 <dependency>
   <groupId>com.soklet</groupId>
   <artifactId>soklet</artifactId>
-  <version>4.0.0</version>
+  <version>4.2.0</version>
 </dependency>
 ```
 
@@ -102,9 +141,9 @@ repositories {
 }
 
 dependencies {
-  implementation 'com.revetsec:revetsec-soklet:1.1.0'
-  implementation 'com.revetsec:revetsec:1.1.0'
-  implementation 'com.soklet:soklet:4.0.0'
+  implementation 'com.revetsec:revetsec-soklet:1.2.0'
+  implementation 'com.revetsec:revetsec:1.2.0'
+  implementation 'com.soklet:soklet:4.2.0'
 }
 ```
 
@@ -137,7 +176,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ### Development Verification
 
-This adapter builds against Revetsec core and the published Soklet 4.0.0 artifact. With `JAVA_HOME` pointing at JDK 21 or newer and the core repository checked out next to this one:
+This adapter builds against Revetsec core and the published Soklet 4.2.0 artifact. With `JAVA_HOME` pointing at JDK 21 or newer and the core repository checked out next to this one:
 
 ```shell
 $ mvn -B -ntp -f ../revetsec/pom.xml -DskipTests -Dmaven.javadoc.skip=true install
@@ -184,7 +223,7 @@ SokletRequestResult<OAuthIntrospectionResult> introspection =
 
 Use each helper on its configured route. Render interactions in the app and call core directly to resume/complete consent. Metadata/JWKS use `responseFor(server.metadataResponse(method))` and `responseFor(server.jwksResponse(method))`. Expected failures remain core results; typed infrastructure failures propagate for mapping with `server.responseForFailure(failure)`.
 
-`responseFor` preserves prepared bytes/status/headers and optional credential-bearing Location, bypassing JSON marshalling. Prepared HEAD metadata/JWKS responses have no Soklet body object, retaining the core GET representation `Content-Length`, ETag and public cache headers through Soklet 4.0.0's default HEAD handling. Pass the actual request method to core, including when Soklet dispatches HEAD to a GET route; do not attach an empty byte array or regenerate the response body. GET still emits the exact prepared representation. Bodyless method rejections and redirects remain bodyless. Add app cookies separately and keep credential-bearing responses out of diagnostics. Soklet 4's header lists retain materialized multiplicity, including identical values and differently cased names; core rejects ambiguous protocol fields. Reject incomplete or oversized requests and enforce physical framing limits at the trusted edge. See the [self-issued MCP example](https://github.com/revetsec/revetsec/tree/main/examples/self-issued) for application-owned authentication and explicit in-memory storage configuration.
+`responseFor` preserves prepared bytes/status/headers and optional credential-bearing Location, bypassing JSON marshalling. Prepared HEAD metadata/JWKS responses have no Soklet body object, retaining the core GET representation `Content-Length`, ETag and public cache headers through Soklet 4.2.0's default HEAD handling. Pass the actual request method to core, including when Soklet dispatches HEAD to a GET route; do not attach an empty byte array or regenerate the response body. GET still emits the exact prepared representation. Bodyless method rejections and redirects remain bodyless. Add app cookies separately and keep credential-bearing responses out of diagnostics. Soklet 4's header lists retain materialized multiplicity, including identical values and differently cased names; core rejects ambiguous protocol fields. Reject incomplete or oversized requests and enforce physical framing limits at the trusted edge. See the [self-issued MCP example](https://github.com/revetsec/revetsec/tree/main/examples/self-issued) for application-owned authentication and explicit in-memory storage configuration.
 
 SCIM schema/resource/query/response transport helpers are available through `SokletScim`. They preserve raw query/body data, physical header occurrences and prepared response bytes. The PATCH helper binds ordered operations through the core parser. See the core [SCIM server guide](https://github.com/revetsec/revetsec/blob/main/docs/scim-server-primitives.md).
 

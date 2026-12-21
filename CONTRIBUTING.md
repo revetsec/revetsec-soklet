@@ -12,9 +12,9 @@ No contributor license agreement is required at this time.
 
 #### Local Build
 
-You need JDK 21 or newer, Maven 3.9 or newer, Git and Python 3. The adapter targets Java 21, matching Soklet 4; Revetsec core retains its Java 17 baseline. Soklet 4.0.0 resolves from Maven Central.
+You need JDK 21 or newer, Maven 3.9 or newer, Git and Python 3. The adapter targets Java 21, matching Soklet 4; Revetsec core retains its Java 17 baseline. Soklet 4.2.0 resolves from Maven Central.
 
-The build resolves Revetsec core 1.1.0 and Soklet 4.0.0 from Maven Central. To test a coordinated core change, install the matching core source first; otherwise run the adapter build directly:
+The build resolves Revetsec core 1.2.0 and Soklet 4.2.0 from Maven Central. To test a coordinated core change, install the matching core source first; otherwise run the adapter build directly:
 
 ```shell
 $ export JAVA_HOME=/absolute/path/to/jdk-21-or-newer
@@ -22,7 +22,7 @@ $ export PATH="$JAVA_HOME/bin:$PATH"
 $ mvn -B -ntp -Dmaven.javadoc.skip=true verify
 ```
 
-The final command compiles, runs every adapter test (including the contract tests) and packages the JAR. Use `install` instead of `verify` to put `1.1.0` into your local Maven repository.
+The final command compiles, runs every adapter test (including the contract tests) and packages the JAR. Use `install` instead of `verify` to put `1.2.0` into your local Maven repository.
 
 Ordinary test builds may skip Javadoc. Its dedicated gate runs Maven on Java 21 and Javadoc on checksum-pinned Corretto 26. First generate the pinned core documentation, then pass its local index to the adapter:
 
@@ -45,7 +45,7 @@ CI runs these checks on every pull request. Run the ones your change affects bef
 | Warnings-fatal Javadoc | Maven 21 / Javadoc 26 | `mvn -B -ntp -DskipTests -Dmaven.javadoc.failOnWarnings=true verify` with the local core index |
 | Drift from core | none | `python3 scripts/verify-core-drift.py --core-directory ../revetsec` |
 | Drift-check self-tests | none | `python3 -m unittest discover -s scripts -p 'test_*.py'` |
-| Published framework dependency | 21+ | Maven resolves `com.soklet:soklet:4.0.0` from Central |
+| Published framework dependency | 21+ | Maven resolves `com.soklet:soklet:4.2.0` from Central |
 
 The build's contract tests enforce the conventions in [NAMING_CONVENTIONS.md](NAMING_CONVENTIONS.md), the adapter's single package and its use of core's public API only, a list of banned source constructs, and the wording of the documentation. `ClaimsLintTests` rejects unsupported claims in any Markdown file. If it flags wording you wrote, rephrase it. An entry in `claims-allowlist.txt` is for wording that has evidence behind it, and each entry states that evidence.
 
@@ -63,7 +63,7 @@ A core change that breaks this adapter lands as a pair: this adapter's pull requ
 
 #### The Published Framework
 
-Every Maven CI job resolves the literal `com.soklet:soklet:4.0.0` dependency from Maven Central. There is no Soklet source-commit pin or local framework build. The test matrix exercises Java 21, 25 and 27; core and adapter source releases remain 17 and 21 respectively.
+Every Maven CI job resolves the literal `com.soklet:soklet:4.2.0` dependency from Maven Central. There is no Soklet source-commit pin or local framework build. The test matrix exercises Java 21, 25 and 27; core and adapter source releases remain 17 and 21 respectively.
 
 #### Code Conventions
 

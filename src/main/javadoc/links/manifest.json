@@ -24,11 +24,11 @@
       "source": "https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1-javadoc.jar"
     },
     {
-      "path": "soklet-4.0.0/element-list",
-      "url": "https://javadoc.io/static/com.soklet/soklet/4.0.0/",
+      "path": "soklet-4.2.0/element-list",
+      "url": "https://javadoc.io/static/com.soklet/soklet/4.2.0/",
       "sha256": "91357759feeb990d128732f2ea22f15318ef9b17cac53b701619cb66209ceba8",
-      "source": "https://repo.maven.apache.org/maven2/com/soklet/soklet/4.0.0/soklet-4.0.0-javadoc.jar",
-      "archiveSha256": "d94685bb9813c82f8be83c71d205a2ca7911ef43c8d5623cac20a4ec5b3d1575",
+      "source": "https://repo.maven.apache.org/maven2/com/soklet/soklet/4.2.0/soklet-4.2.0-javadoc.jar",
+      "archiveSha256": "4c7309aa68fd4fe9b30f462e010f12b41a61838adf945737a4b955f368468bd4",
       "generation": "Index bytes are extracted from the published Maven Central Javadoc JAR."
     }
   ]

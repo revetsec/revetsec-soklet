@@ -290,7 +290,8 @@ class WorkflowTests(unittest.TestCase):
                 self.assertLess(job.index("name: Validate the core pin"), job.index("repository: revetsec/revetsec"))
                 if "-f core/pom.xml" in job:
                     clear_core = "run: python3 adapter/scripts/ci-clear-pinned-core.py"
-                    cache_restore = "uses: actions/cache@" if name == "static-analysis" else "cache: maven"
+                    cache_restore = "*adapter-dependencies" if name == "javadoc" else "uses: actions/cache@"
+                    self.assertLess(job.index("cache-jdk: true"), job.index(cache_restore))
                     self.assertEqual(2, job.count(clear_core))
                     self.assertLess(job.index(cache_restore), job.index(clear_core))
                     self.assertLess(job.index(clear_core), job.index("-f core/pom.xml"))
@@ -334,8 +335,11 @@ class WorkflowTests(unittest.TestCase):
 
     def test_api_diff_jobs_have_their_own_maven_cache_key(self):
         job = self.jobs()["test"]
-        self.assertIn("cache-dependency-path: |\n            adapter/pom.xml\n            core/pom.xml",
-                      job)
+        prefix = "ci-maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-"
+        self.assertIn("key: " + prefix + "${{ hashFiles('adapter/pom.xml', 'core/pom.xml', "
+                      "'adapter/.mvn/**', 'core/.mvn/**') }}", job)
+        self.assertIn("restore-keys: |\n            " + prefix + "\n", job)
+        self.assertIn("setup-java-${{ runner.os }}-x64-maven-", job)
         self.assertIn("-Papi-diff verify", job)
 
     def test_every_action_is_pinned_to_a_commit(self):

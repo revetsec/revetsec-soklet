@@ -41,7 +41,7 @@ class SokletCentralDependencyTests(unittest.TestCase):
         cls.workflow = (ROOT / ".github/workflows/ci.yml").read_text()
 
     def test_pom_uses_literal_published_provided_dependency(self):
-        self.assertEqual("4.0.0", self.pom.findtext("m:properties/m:soklet.version", namespaces=NS))
+        self.assertEqual("4.2.0", self.pom.findtext("m:properties/m:soklet.version", namespaces=NS))
         dependency = self.pom.find("m:dependencies/m:dependency[m:groupId='com.soklet']", NS)
         self.assertIsNotNone(dependency)
         self.assertEqual("soklet", dependency.findtext("m:artifactId", namespaces=NS))
@@ -57,26 +57,31 @@ class SokletCentralDependencyTests(unittest.TestCase):
             with self.subTest(job=name):
                 job = workflow_job(self.workflow, name)
                 self.assertIn("-f adapter/pom.xml", job)
+                self.assertIn("cache-jdk: true", job)
+                self.assertNotIn("cache: maven", job)
                 if name == "static-analysis":
                     cache_prefix = "maven-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ github.job }}-"
-                    self.assertIn("cache-jdk: true", job)
-                    self.assertNotIn("cache: maven", job)
                     self.assertRegex(job, r"(?m)^        uses: actions/cache@[0-9a-f]{40} #")
                     self.assertIn("path: ~/.m2/repository", job)
                     self.assertIn("key: " + cache_prefix
                                   + "${{ hashFiles('adapter/pom.xml', 'core/pom.xml', 'adapter/.mvn/**', 'core/.mvn/**') }}",
                                   job)
                     self.assertIn("restore-keys: |\n            " + cache_prefix + "\n", job)
+                elif name == "test":
+                    self.assertIn("- &adapter-dependencies", job)
+                    self.assertRegex(job, r"(?m)^        uses: actions/cache@[0-9a-f]{40} #")
+                    self.assertIn("path: ${{ steps.maven.outputs.repository }}", job)
                 else:
-                    self.assertIn("cache: maven", job)
+                    self.assertIn("- *maven-path", job)
+                    self.assertIn("- *adapter-dependencies", job)
 
     def test_javadoc_index_is_bound_to_published_central_archive(self):
         manifest = json.loads((ROOT / "src/main/javadoc/links/manifest.json").read_text())
-        row = next(item for item in manifest["indexes"] if item["path"] == "soklet-4.0.0/element-list")
+        row = next(item for item in manifest["indexes"] if item["path"] == "soklet-4.2.0/element-list")
         self.assertEqual(
-            "https://repo.maven.apache.org/maven2/com/soklet/soklet/4.0.0/soklet-4.0.0-javadoc.jar",
+            "https://repo.maven.apache.org/maven2/com/soklet/soklet/4.2.0/soklet-4.2.0-javadoc.jar",
             row["source"])
-        self.assertEqual("d94685bb9813c82f8be83c71d205a2ca7911ef43c8d5623cac20a4ec5b3d1575",
+        self.assertEqual("4c7309aa68fd4fe9b30f462e010f12b41a61838adf945737a4b955f368468bd4",
                          row["archiveSha256"])
         index = ROOT / "src/main/javadoc/links" / row["path"]
         self.assertEqual(row["sha256"], hashlib.sha256(index.read_bytes()).hexdigest())

@@ -109,7 +109,7 @@ public final class JwksApplication {
 }
 ```
 
-Soklet 4.0.0's default response marshaler preserves the prepared HEAD representation length and bodyless conditional responses, so this variant needs no custom `ResponseMarshaler`. The example targets Java 21 or newer with Revetsec 1.1.0 and Soklet 4.0.0.
+Soklet 4.2.0's default response marshaler preserves the prepared HEAD representation length and bodyless conditional responses, so this variant needs no custom `ResponseMarshaler`. The example targets Java 21 or newer with Revetsec 1.2.0 and Soklet 4.2.0.
 
 For RSA, EC and Ed25519 keys, only the public key is required: `keyId`, `algorithm` and `certificateChain` are optional, and omitted algorithms remain unspecified. ML-DSA keys require `algorithm` and do not accept a certificate chain. The builder derives public JWK parameters from the key, validates a supplied algorithm against its key type, and snapshots the supplied certificate chain. The leaf certificate must match the public key. A supplied chain is checked for certificate order and signatures, and a certificate's key-usage extension must permit the appropriate signing or certificate-signing use. This does not perform PKIX trust validation or certificate validity-time checks.
 
@@ -202,4 +202,4 @@ To rotate, construct a replacement publisher containing the active and retained 
 
 ## Framework baseline
 
-These examples target Java 21 and Soklet 4.0.0 from Maven Central, which includes the default HEAD handling used by both variants. Revetsec core remains compatible with Java 17.
+These examples target Java 21 and Soklet 4.2.0 from Maven Central, which includes the default HEAD handling used by both variants. Revetsec core remains compatible with Java 17.

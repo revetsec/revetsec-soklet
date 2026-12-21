@@ -4,6 +4,22 @@ All notable changes to revetsec-soklet are recorded in this file.
 
 Each release gets a `## X.Y.Z (YYYY-MM-DD)` heading with Added, Changed, Fixed, Security and Migration Notes sections as needed. A security fix names its GHSA or CVE ID. Each release also states the minimum Revetsec core and Soklet versions it requires.
 
+## 1.2.0 (2026-12-21)
+
+Requires Revetsec core 1.2.0, Soklet 4.2.0 and Java 21 or newer.
+
+### Added
+
+- `SokletDpop` checks a request's DPoP-bound access token and its proof with core's `DpopAccessTokenValidator`. It passes the undecoded path and every header occurrence, and uses no host or forwarding header. See the [README](README.md#dpop-bound-access-tokens-120).
+
+### Changed
+
+- Soklet 4.2.0 preserves a trailing `?` as an empty query. Soklet 4.0.0 dropped it. Routes that accept no query now return HTTP 400 for requests such as `POST /logout?`.
+
+### Migration Notes
+
+- Upgrade to Soklet 4.2.0 and remove any trailing `?` from requests to routes that accept no query.
+
 ## 1.1.0 (2026-11-30)
 
 Requires Revetsec core 1.1.0, Soklet 4.0.0 and Java 21 or newer.
